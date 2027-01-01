@@ -33,6 +33,7 @@ CLOUD_BASE="{CLOUD_URL}"
 ROT="90"
 INTERVAL=900
 SAVE_WIFI_POWER=1
+BRIGHTNESS=0
 """,
     )
 
@@ -79,6 +80,7 @@ restore_portrait_fb() {
 
 hide_kindle_ui() {
   lipc-set-prop com.lab126.powerd preventScreenSaver 1 2>/dev/null
+  [ -n "$BRIGHTNESS" ] && lipc-set-prop com.lab126.powerd flIntensity "$BRIGHTNESS" 2>/dev/null
   lipc-set-prop com.lab126.pillow interrogatePillow '{"pillowId": "default_status_bar", "function": "nativeBridge.hideMe();"}' 2>/dev/null
   sleep 1
   killall -STOP awesome 2>/dev/null
