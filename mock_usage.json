@@ -1,0 +1,6 @@
+{"quotas": [
+  {"modelGroup": "Gemini models", "limit": "weekly", "remainingPercent": 62, "resetTime": "2027-01-05T00:00:00Z"},
+  {"modelGroup": "Gemini models", "limit": "5-hour", "remainingPercent": 85, "resetTime": "2027-01-01T05:10:00Z"},
+  {"modelGroup": "Claude and GPT models", "limit": "weekly", "remainingPercent": 31, "resetTime": "2027-01-05T00:00:00Z"},
+  {"modelGroup": "Claude and GPT models", "limit": "5-hour", "remainingPercent": 40, "resetTime": "2027-01-01T04:00:00Z"}
+]}

@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+ff_cache.json
+agy_usage_last.json
+pushed_pc.json
+backup_sandbox/
+*.png

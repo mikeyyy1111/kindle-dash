@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: kindle-dash
+    runtime: docker
+    plan: free
+    envVars:
+      - key: CLOUD_MODE
+        value: "1"
+      - key: PUSH_TOKEN
+        value: "kindle-ey21"
