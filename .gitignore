@@ -3,5 +3,6 @@ __pycache__/
 ff_cache.json
 agy_usage_last.json
 pushed_pc.json
+pc_push.log
 backup_sandbox/
 *.png

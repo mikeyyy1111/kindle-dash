@@ -50,11 +50,23 @@ FB = lambda s: _font(["segoeuib.ttf", "arialbd.ttf", "DejaVuSans-Bold.ttf", "Lib
 PC_STATE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pushed_pc.json")
 CLOUD_URL_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cloud_url.txt")
 
+STATE_RAW_URL = os.environ.get(
+    "STATE_RAW_URL",
+    "https://raw.githubusercontent.com/mikeyyy1111/kindle-dash/state/last_agy.json",
+)
+
 def _load_pushed_pc():
     if os.path.exists(PC_STATE_FILE):
         try:
             with open(PC_STATE_FILE, encoding="utf-8") as f:
                 return json.load(f)
+        except Exception:
+            pass
+    if CLOUD_MODE and STATE_RAW_URL:
+        try:
+            r = requests.get(f"{STATE_RAW_URL}?t={int(time.time())}", headers=UA, timeout=6)
+            if r.ok:
+                return r.json()
         except Exception:
             pass
     return {}
@@ -437,22 +449,38 @@ def get_agy():
         return {"error": "Không đọc được JSON của agy usage"}
     return {"groups": groups}
 
+def _parse_reset_dt(s):
+    if not s:
+        return None
+    try:
+        if re.fullmatch(r"\d{10,13}", s):
+            return datetime.fromtimestamp(int(s[:10]), VN_TZ)
+        return datetime.fromisoformat(s.replace("Z", "+00:00")).astimezone(VN_TZ)
+    except Exception:
+        return None
+
+def _effective_rem(bucket, now):
+    if not bucket:
+        return None
+    dt = _parse_reset_dt(bucket.get("reset", ""))
+    if dt is not None and now >= dt:
+        return 100.0
+    return bucket.get("rem", 100.0 - bucket.get("used", 0.0))
+
 def fmt_reset(s):
     if not s:
         return ""
-    try:
-        if re.fullmatch(r"\d{10,13}", s):
-            t = datetime.fromtimestamp(int(s[:10]), VN_TZ)
-        else:
-            t = datetime.fromisoformat(s.replace("Z", "+00:00")).astimezone(VN_TZ)
-        delta = t - datetime.now(VN_TZ)
-        h = int(delta.total_seconds() // 3600)
-        if h >= 24:
-            wd = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"][t.weekday()]
-            return f"reset {wd} {t.strftime('%d/%m %H:%M')}"
-        return f"reset sau {h}h{int(delta.total_seconds() % 3600 // 60):02d}"
-    except Exception:
+    dt = _parse_reset_dt(s)
+    if dt is None:
         return "reset " + s[:20]
+    delta = dt - datetime.now(VN_TZ)
+    if delta.total_seconds() <= 0:
+        return "đã làm mới 100%"
+    h = int(delta.total_seconds() // 3600)
+    if h >= 24:
+        wd = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"][dt.weekday()]
+        return f"reset {wd} {dt.strftime('%d/%m %H:%M')}"
+    return f"reset sau {h}h{int(delta.total_seconds() % 3600 // 60):02d}"
 
 # ----------------------------- VẼ -----------------------------
 BLACK, DARK, MID, LIGHT, WHITE = 0, 70, 140, 215, 255
@@ -499,6 +527,8 @@ def render(rot=DEFAULT_ROT, scale=1.0, bat=None, chg=None):
     section_title(d, colL, y, wL, "ANTIGRAVITY (CÒN LẠI)")
     y += 40
     if CLOUD_MODE:
+        if not _pushed_pc.get("agy"):
+            _pushed_pc.update(_load_pushed_pc())
         agy = _pushed_pc.get("agy") or {"error": "Chờ máy tính bật để đồng bộ Antigravity"}
     else:
         agy = cached("agy", 300, get_agy)
@@ -515,12 +545,12 @@ def render(rot=DEFAULT_ROT, scale=1.0, bat=None, chg=None):
             d.text((colL + wL, y + 4), fmt_reset(wk["reset"]) if wk else "", font=F(14), fill=MID, anchor="ra")
             y += 27
             d.text((colL, y + 20), "Tuần", font=F(16), fill=DARK, anchor="lm")
-            wk_rem = wk.get("rem", 100 - wk["used"]) if wk else None
+            wk_rem = _effective_rem(wk, now)
             bar(d, colL + 56, y, wL - 56, 40, wk_rem, alert_low=True)
             y += 46
             sh = g.get("short")
             d.text((colL, y + 12), "5 giờ", font=F(15), fill=DARK, anchor="lm")
-            sh_rem = sh.get("rem", 100 - sh["used"]) if sh else None
+            sh_rem = _effective_rem(sh, now)
             bar(d, colL + 56, y, wL - 56, 24, sh_rem, alert_low=True)
             if sh:
                 d.text((colL + wL, y + 28), fmt_reset(sh["reset"]), font=F(13), fill=MID, anchor="ra")
@@ -542,9 +572,10 @@ def render(rot=DEFAULT_ROT, scale=1.0, bat=None, chg=None):
         nd, nu, pd, pu = net_stats()
 
     if not pc_online:
-        last_str = datetime.fromtimestamp(_pushed_pc["ts"], VN_TZ).strftime("%H:%M %d/%m") if _pushed_pc.get("ts") else "chưa kết nối"
+        ts_val = _pushed_pc.get("pc_ts") or _pushed_pc.get("ts")
+        last_str = datetime.fromtimestamp(ts_val, VN_TZ).strftime("%H:%M %d/%m") if ts_val else "chưa kết nối"
         d.text((colL, y + 10), "Máy tính đang tắt / ngoại tuyến", font=FB(20), fill=DARK)
-        d.text((colL, y + 40), f"Cập nhật lần cuối: {last_str}", font=F(17), fill=MID)
+        d.text((colL, y + 40), f"Hoạt động lần cuối: {last_str}", font=F(17), fill=MID)
     else:
         rows = [("CPU", s.get("cpu"), ""),
                 ("GPU", s.get("gpu"), f"{s.get('gpu_name','')} {s.get('gpu_temp',0):.0f}°C" if s.get("gpu") is not None else "N/A"),
@@ -732,7 +763,7 @@ class H_(BaseHTTPRequestHandler):
                 return self._send(403, "text/plain", b"forbidden")
             ln = int(self.headers.get("Content-Length", "0"))
             data = json.loads(self.rfile.read(ln).decode("utf-8"))
-            _pushed_pc.update(data, ts=time.time())
+            _pushed_pc.update(data, ts=time.time(), pc_ts=time.time())
             try:
                 with open(PC_STATE_FILE, "w", encoding="utf-8") as f:
                     json.dump(_pushed_pc, f)
@@ -750,8 +781,15 @@ class H_(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def log_message(self, fmt, *a):
-        print(datetime.now().strftime("%H:%M:%S"), self.client_address[0], fmt % a)
+        try:
+            print(datetime.now().strftime("%H:%M:%S"), self.client_address[0], fmt % a)
+        except Exception:
+            pass
 
 if __name__ == "__main__":
+    try:
+        srv = ThreadingHTTPServer(("0.0.0.0", PORT), H_)
+    except OSError:
+        raise SystemExit(0)
     print(f"Kindle dashboard: http://localhost:{PORT}/  (Kindle: /dash.png)")
-    ThreadingHTTPServer(("0.0.0.0", PORT), H_).serve_forever()
+    srv.serve_forever()
