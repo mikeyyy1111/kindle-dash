@@ -128,6 +128,21 @@ def sys_stats():
 
 # ----------------------------- THỊ TRƯỜNG -----------------------------
 def get_btc():
+    # 1. Coinbase Exchange (US-friendly, không chặn IP Cloud Mỹ)
+    try:
+        st = requests.get("https://api.exchange.coinbase.com/products/BTC-USD/stats", headers=UA, timeout=8).json()
+        p, op = float(st["last"]), float(st["open"])
+        return {"price": p, "chg": (p - op) / op * 100.0}
+    except Exception:
+        pass
+    # 2. Kraken (US-friendly)
+    try:
+        k = requests.get("https://api.kraken.com/0/public/Ticker?pair=XBTUSD", headers=UA, timeout=8).json()["result"]["XXBTZUSD"]
+        p, op = float(k["c"][0]), float(k["o"])
+        return {"price": p, "chg": (p - op) / op * 100.0}
+    except Exception:
+        pass
+    # 3. Yahoo Finance
     try:
         m = requests.get("https://query1.finance.yahoo.com/v8/finance/chart/BTC-USD?range=5d&interval=1d",
                          headers=UA, timeout=8).json()["chart"]["result"][0]
@@ -137,6 +152,7 @@ def get_btc():
         return {"price": p, "chg": (p - prev) / prev * 100.0}
     except Exception:
         pass
+    # 4. Binance / CoinGecko
     for url in (
         "https://data-api.binance.vision/api/v3/ticker/24hr?symbol=BTCUSDT",
         "https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT",
@@ -431,8 +447,8 @@ def render(rot=DEFAULT_ROT, scale=1.0, bat=None, chg=None):
     y = 64
     section_title(d, colL, y, wL, "ANTIGRAVITY (CÒN LẠI)")
     y += 40
-    if CLOUD_MODE and "agy" in _pushed_pc:
-        agy = _pushed_pc["agy"]
+    if CLOUD_MODE:
+        agy = _pushed_pc.get("agy") or {"error": "Chờ máy tính bật để đồng bộ Antigravity"}
     else:
         agy = cached("agy", 300, get_agy)
     if "error" in agy:
