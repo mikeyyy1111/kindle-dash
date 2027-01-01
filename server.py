@@ -128,6 +128,15 @@ def sys_stats():
 
 # ----------------------------- THỊ TRƯỜNG -----------------------------
 def get_btc():
+    try:
+        m = requests.get("https://query1.finance.yahoo.com/v8/finance/chart/BTC-USD?range=5d&interval=1d",
+                         headers=UA, timeout=8).json()["chart"]["result"][0]
+        p = float(m["meta"]["regularMarketPrice"])
+        closes = [c for c in (m.get("indicators", {}).get("quote", [{}])[0].get("close") or []) if c]
+        prev = closes[-2] if len(closes) >= 2 else float(m["meta"].get("chartPreviousClose") or p)
+        return {"price": p, "chg": (p - prev) / prev * 100.0}
+    except Exception:
+        pass
     for url in (
         "https://data-api.binance.vision/api/v3/ticker/24hr?symbol=BTCUSDT",
         "https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT",
