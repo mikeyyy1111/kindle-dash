@@ -181,6 +181,31 @@ def get_vni():
         p, prev = m["regularMarketPrice"], m.get("chartPreviousClose") or m["regularMarketPrice"]
         return {"price": p, "chg": (p - prev) / prev * 100, "diff": p - prev}
 
+FNG_VI = {
+    "extreme fear": "Sợ hãi tột độ",
+    "fear": "Sợ hãi",
+    "neutral": "Trung lập",
+    "greed": "Tham lam",
+    "extreme greed": "Tham lam tột độ",
+}
+
+def get_fng():
+    now_ts = int(time.time())
+    r = requests.get(
+        "https://api.coinmarketcap.com/data-api/v3/fear-greed/chart",
+        params={"start": now_ts - 86400 * 3, "end": now_ts},
+        headers=UA, timeout=10,
+    ).json()["data"]
+    hv = r["historicalValues"]["now"]
+    yest = r["historicalValues"].get("yesterday", {})
+    score = int(hv["score"])
+    name = hv.get("name", "")
+    return {
+        "score": score,
+        "label": FNG_VI.get(name.lower(), name),
+        "yest": int(yest["score"]) if "score" in yest else None,
+    }
+
 def get_gold():
     d = {}
     try:
@@ -532,30 +557,45 @@ def render(rot=DEFAULT_ROT, scale=1.0, bat=None, chg=None):
     # ---- 2. Markets ----
     y = 64
     section_title(d, colR, y, wR, "THỊ TRƯỜNG")
-    y += 38
+    y += 36
     btc = cached("btc", 120, get_btc)
     gold = cached("gold", 300, get_gold)
     vni = cached("vni", 120, get_vni)
+    fng = cached("fng", 600, get_fng)
 
     def mrow(y, label, main, chg, sub=""):
-        d.text((colR, y), label, font=F(17), fill=DARK)
-        d.text((colR, y + 20), main, font=FB(33), fill=BLACK)
+        d.text((colR, y), label, font=F(15), fill=DARK)
+        d.text((colR, y + 18), main, font=FB(28), fill=BLACK)
         if chg is not None:
-            d.text((colR + wR, y + 29), f"{arrow(chg)} {chg:+.2f}%", font=FB(22),
-                   fill=BLACK, anchor="ra")
+            # Lùi phần trăm tăng giảm sang cạnh giá (cột giữa)
+            d.text((colR + 185, y + 23), f"{arrow(chg)} {chg:+.2f}%", font=FB(20), fill=BLACK)
         if sub:
-            d.text((colR + wR, y + 2), sub, font=F(15), fill=MID, anchor="ra")
-        d.line([colR, y + 68, colR + wR, y + 68], fill=LIGHT, width=1)
-        return y + 75
+            d.text((colR + wR, y + 24), sub, font=F(15), fill=MID, anchor="ra")
+        d.line([colR, y + 53, colR + wR, y + 53], fill=LIGHT, width=1)
+        return y + 59
 
     y = mrow(y, "Bitcoin (USD)", f"${btc['price']:,.0f}" if "price" in btc else "—", btc.get("chg"), "24h")
     if "error" not in gold:
-        sjc = f"SJC {gold['sjc_buy']:.1f} / {gold['sjc_sell']:.1f} tr" if "sjc_sell" in gold else ""
+        sjc = f"SJC {gold['sjc_buy']:.1f}/{gold['sjc_sell']:.1f} tr" if "sjc_sell" in gold else ""
         y = mrow(y, "Vàng thế giới (USD/oz)", f"${gold['xau']:,.0f}" if "xau" in gold else "—", gold.get("xau_chg"), sjc)
     else:
         y = mrow(y, "Vàng", "—", None)
     y = mrow(y, "VN-Index", f"{vni['price']:,.2f}" if "price" in vni else "—", vni.get("chg"),
              f"{vni['diff']:+.2f} điểm" if "diff" in vni else "")
+
+    # Chỉ số Tham lam & Sợ hãi (CoinMarketCap)
+    d.text((colR, y), "Tham lam & Sợ hãi (CoinMarketCap)", font=F(15), fill=DARK)
+    if "score" in fng:
+        sc_val = fng["score"]
+        d.text((colR, y + 18), f"{sc_val}/100", font=FB(27), fill=BLACK)
+        d.text((colR + 120, y + 23), fng["label"], font=FB(19), fill=BLACK)
+        bar(d, colR + 305, y + 22, wR - 305, 22, sc_val, label_in=False)
+        if fng.get("yest") is not None:
+            d.text((colR + wR, y), f"Hôm qua: {fng['yest']}", font=F(14), fill=MID, anchor="ra")
+    else:
+        d.text((colR, y + 18), "—", font=FB(27), fill=BLACK)
+    d.line([colR, y + 53, colR + wR, y + 53], fill=LIGHT, width=1)
+    y += 59
 
     # ---- 4. Events ----
     y += 4
