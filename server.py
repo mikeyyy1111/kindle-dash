@@ -390,12 +390,13 @@ def fmt_reset(s):
 # ----------------------------- VẼ -----------------------------
 BLACK, DARK, MID, LIGHT, WHITE = 0, 70, 140, 215, 255
 
-def bar(d, x, y, w, h, pct, label_in=True):
+def bar(d, x, y, w, h, pct, label_in=True, alert_low=False):
     d.rectangle([x, y, x + w, y + h], outline=BLACK, width=2, fill=WHITE)
     if pct is not None:
         fw = int((w - 4) * max(0, min(100, pct)) / 100)
         if fw > 0:
-            d.rectangle([x + 2, y + 2, x + 2 + fw, y + h - 2], fill=DARK if pct < 85 else BLACK)
+            is_alert = (pct <= 15) if alert_low else (pct >= 85)
+            d.rectangle([x + 2, y + 2, x + 2 + fw, y + h - 2], fill=BLACK if is_alert else DARK)
         if label_in:
             txt = f"{pct:.0f}%"
             f = FB(max(13, int(h * 0.60)))
@@ -428,7 +429,7 @@ def render(rot=DEFAULT_ROT, scale=1.0):
 
     # ---- 1. Antigravity usage ----
     y = 64
-    section_title(d, colL, y, wL, "ANTIGRAVITY USAGE")
+    section_title(d, colL, y, wL, "ANTIGRAVITY (CÒN LẠI)")
     y += 40
     if CLOUD_MODE and "agy" in _pushed_pc:
         agy = _pushed_pc["agy"]
@@ -447,11 +448,13 @@ def render(rot=DEFAULT_ROT, scale=1.0):
             d.text((colL + wL, y + 4), fmt_reset(wk["reset"]) if wk else "", font=F(14), fill=MID, anchor="ra")
             y += 27
             d.text((colL, y + 20), "Tuần", font=F(16), fill=DARK, anchor="lm")
-            bar(d, colL + 56, y, wL - 56, 40, wk["used"] if wk else None)
+            wk_rem = wk.get("rem", 100 - wk["used"]) if wk else None
+            bar(d, colL + 56, y, wL - 56, 40, wk_rem, alert_low=True)
             y += 46
             sh = g.get("short")
             d.text((colL, y + 12), "5 giờ", font=F(15), fill=DARK, anchor="lm")
-            bar(d, colL + 56, y, wL - 56, 24, sh["used"] if sh else None)
+            sh_rem = sh.get("rem", 100 - sh["used"]) if sh else None
+            bar(d, colL + 56, y, wL - 56, 24, sh_rem, alert_low=True)
             if sh:
                 d.text((colL + wL, y + 28), fmt_reset(sh["reset"]), font=F(13), fill=MID, anchor="ra")
             y += 50
