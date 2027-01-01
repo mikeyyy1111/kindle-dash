@@ -9,6 +9,7 @@ Hỗ trợ 2 chế độ:
 import io
 import json
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -102,6 +103,31 @@ def net_stats():
             d, u = rate(a, b)
             peak_d, peak_u = max(peak_d, d), max(peak_u, u)
     return now_d, now_u, peak_d, peak_u
+
+TOEIC_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "toeic600.json")
+with open(TOEIC_FILE, encoding="utf-8") as _f:
+    TOEIC_WORDS = json.load(_f)
+
+def hourly_toeic(now):
+    """Mỗi giờ (HH) chọn 1 từ ngẫu nhiên cố định trong bộ TOEIC 600."""
+    rng = random.Random(f"toeic-{now.strftime('%Y-%m-%d-%H')}")
+    return rng.choice(TOEIC_WORDS)
+
+def wrap_lines(d, text, font, max_w, max_lines=2):
+    words, lines, cur = text.split(), [], ""
+    for w in words:
+        cand = f"{cur} {w}".strip()
+        if d.textlength(cand, font=font) <= max_w:
+            cur = cand
+        else:
+            if cur:
+                lines.append(cur)
+            cur = w
+            if len(lines) >= max_lines:
+                break
+    if cur and len(lines) < max_lines:
+        lines.append(cur)
+    return lines
 
 def fmt_rate(bps):
     bits = bps * 8
@@ -533,26 +559,36 @@ def render(rot=DEFAULT_ROT, scale=1.0, bat=None, chg=None):
         d.text((colL + 56, y + 14), f"↓ {fmt_rate(nd)}   ↑ {fmt_rate(nu)}", font=FB(24), fill=BLACK, anchor="lm")
         d.text((colL + 56, y + 43), f"đỉnh 15 phút: ↓ {fmt_rate(pd)}  ↑ {fmt_rate(pu)}", font=F(15), fill=MID, anchor="lm")
 
-    # ---- 5. Đồng hồ & Pin Kindle (góc dưới bên trái) ----
-    cy = 612
-    ch = H - cy - 14
+    # ---- 5. Từ vựng TOEIC 600 (đổi mỗi giờ) & Pin Kindle ----
+    cy = 610
     d.line([colL, cy, colL + wL, cy], fill=LIGHT, width=2)
-    d.text((colL, cy + ch / 2 - 4), now.strftime("%H:%M"), font=FB(72), fill=BLACK, anchor="lm")
-    bx = colL + 228
-    bw, bh = 48, 24
-    by = int(cy + 34)
+    d.text((colL, cy + 16), "TỪ VỰNG TOEIC 600 · ĐỔI MỖI GIỜ", font=FB(15), fill=MID, anchor="lm")
+
+    # Pin Kindle nhỏ gọn ở góc phải dòng tiêu đề
+    bw, bh = 32, 16
+    bx = colL + wL - bw - 6
+    by = cy + 8
+    bat_txt = f"{bat:.0f}%" + (" (Sạc)" if chg else "") if bat is not None else "--%"
+    d.text((bx - 8, cy + 16), f"Pin: {bat_txt}", font=FB(15), fill=DARK, anchor="rm")
     d.rectangle([bx, by, bx + bw, by + bh], outline=BLACK, width=2, fill=WHITE)
-    d.rectangle([bx + bw, by + 6, bx + bw + 5, by + bh - 6], fill=BLACK)
+    d.rectangle([bx + bw, by + 4, bx + bw + 4, by + bh - 4], fill=BLACK)
     if bat is not None:
         bfw = int((bw - 6) * max(0, min(100, bat)) / 100)
         if bfw > 0:
             d.rectangle([bx + 3, by + 3, bx + 3 + bfw, by + bh - 3], fill=BLACK if bat <= 20 else DARK)
-        bat_txt = f"{bat:.0f}%" + (" (Đang sạc)" if chg else "")
-    else:
-        bat_txt = "--%"
-    d.text((bx + bw + 14, by + bh / 2), f"Pin Kindle: {bat_txt}", font=FB(20), fill=BLACK, anchor="lm")
-    d.text((bx, by + 44), f"{thu}, {now.strftime('%d/%m/%Y')}", font=F(18), fill=DARK, anchor="lm")
-    d.text((bx, by + 68), "Làm mới mỗi 15 phút", font=F(14), fill=MID, anchor="lm")
+
+    word, pos, meaning = hourly_toeic(now)
+    wf = FB(36) if len(word) <= 16 else FB(30)
+    d.text((colL, cy + 54), word, font=wf, fill=BLACK, anchor="lm")
+    ww = d.textlength(word, font=wf)
+    d.text((colL + ww + 12, cy + 58), f"({pos})", font=F(20), fill=MID, anchor="lm")
+
+    mf = F(22)
+    mlines = wrap_lines(d, meaning, mf, wL, max_lines=2)
+    my = cy + 86
+    for ln in mlines:
+        d.text((colL, my), ln, font=mf, fill=DARK)
+        my += 26
 
     # ---- 2. Markets ----
     y = 64
