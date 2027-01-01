@@ -128,8 +128,22 @@ def sys_stats():
 
 # ----------------------------- THỊ TRƯỜNG -----------------------------
 def get_btc():
-    r = requests.get("https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT", timeout=10).json()
-    return {"price": float(r["lastPrice"]), "chg": float(r["priceChangePercent"])}
+    for url in (
+        "https://data-api.binance.vision/api/v3/ticker/24hr?symbol=BTCUSDT",
+        "https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT",
+    ):
+        try:
+            r = requests.get(url, headers=UA, timeout=8)
+            if r.ok and "lastPrice" in r.json():
+                j = r.json()
+                return {"price": float(j["lastPrice"]), "chg": float(j["priceChangePercent"])}
+        except Exception:
+            pass
+    j = requests.get(
+        "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd&include_24hr_change=true",
+        headers=UA, timeout=10,
+    ).json()["bitcoin"]
+    return {"price": float(j["usd"]), "chg": float(j.get("usd_24h_change", 0.0))}
 
 def get_vni():
     try:
@@ -516,15 +530,15 @@ def render(rot=DEFAULT_ROT, scale=1.0):
             break
         star = "●" if e["imp"] == "High" else "○"
         d.text((colR, y), f"{e['t'].strftime('%H:%M')}", font=FB(17), fill=BLACK)
-        d.text((colR + 54, y), star, font=F(16), fill=BLACK)
+        d.text((colR + 60, y), star, font=F(16), fill=BLACK)
         title = f"{VI_COUNTRY.get(e['c'], e['c'])}: {e['title']}"
         ft = F(17)
-        maxw = wR - 76 - (96 if e["fc"] else 0)
+        maxw = wR - 82 - (96 if e["fc"] else 0)
         while d.textlength(title, font=ft) > maxw and len(title) > 5:
             title = title[:-2]
         if d.textlength(title, font=ft) > maxw or title != f"{VI_COUNTRY.get(e['c'], e['c'])}: {e['title']}":
             title = title.rstrip() + "…"
-        d.text((colR + 74, y), title, font=ft, fill=MID if e["past"] else BLACK)
+        d.text((colR + 80, y), title, font=ft, fill=MID if e["past"] else BLACK)
         if e["fc"]:
             d.text((colR + wR, y + 2), f"dự {e['fc']}", font=F(14), fill=MID, anchor="ra")
         y += 25
