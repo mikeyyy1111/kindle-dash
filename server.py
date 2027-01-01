@@ -412,7 +412,7 @@ def section_title(d, x, y, w, text):
 def arrow(chg):
     return "▲" if chg >= 0 else "▼"
 
-def render(rot=DEFAULT_ROT, scale=1.0):
+def render(rot=DEFAULT_ROT, scale=1.0, bat=None, chg=None):
     img = Image.new("L", (W, H), WHITE)
     d = ImageDraw.Draw(img)
     now = datetime.now(VN_TZ)
@@ -491,6 +491,27 @@ def render(rot=DEFAULT_ROT, scale=1.0):
         d.text((colL, y + 14), "NET", font=FB(19), fill=BLACK, anchor="lm")
         d.text((colL + 56, y + 14), f"↓ {fmt_rate(nd)}   ↑ {fmt_rate(nu)}", font=FB(24), fill=BLACK, anchor="lm")
         d.text((colL + 56, y + 43), f"đỉnh 15 phút: ↓ {fmt_rate(pd)}  ↑ {fmt_rate(pu)}", font=F(15), fill=MID, anchor="lm")
+
+    # ---- 5. Đồng hồ & Pin Kindle (góc dưới bên trái) ----
+    cy = 612
+    ch = H - cy - 14
+    d.line([colL, cy, colL + wL, cy], fill=LIGHT, width=2)
+    d.text((colL, cy + ch / 2 - 4), now.strftime("%H:%M"), font=FB(72), fill=BLACK, anchor="lm")
+    bx = colL + 228
+    bw, bh = 48, 24
+    by = int(cy + 34)
+    d.rectangle([bx, by, bx + bw, by + bh], outline=BLACK, width=2, fill=WHITE)
+    d.rectangle([bx + bw, by + 6, bx + bw + 5, by + bh - 6], fill=BLACK)
+    if bat is not None:
+        bfw = int((bw - 6) * max(0, min(100, bat)) / 100)
+        if bfw > 0:
+            d.rectangle([bx + 3, by + 3, bx + 3 + bfw, by + bh - 3], fill=BLACK if bat <= 20 else DARK)
+        bat_txt = f"{bat:.0f}%" + (" (Đang sạc)" if chg else "")
+    else:
+        bat_txt = "--%"
+    d.text((bx + bw + 14, by + bh / 2), f"Pin Kindle: {bat_txt}", font=FB(20), fill=BLACK, anchor="lm")
+    d.text((bx, by + 44), f"{thu}, {now.strftime('%d/%m/%Y')}", font=F(18), fill=DARK, anchor="lm")
+    d.text((bx, by + 68), "Làm mới mỗi 15 phút", font=F(14), fill=MID, anchor="lm")
 
     # ---- 2. Markets ----
     y = 64
@@ -573,8 +594,11 @@ class H_(BaseHTTPRequestHandler):
             if u.path in ("/dash.png", "/preview.png"):
                 rot = 0 if u.path == "/preview.png" else int(q.get("rot", [DEFAULT_ROT])[0])
                 sc = float(q.get("scale", ["1"])[0])
+                bat_s = q.get("bat", [""])[0]
+                bat = float(bat_s) if bat_s.replace(".", "", 1).isdigit() else None
+                chg = q.get("chg", ["0"])[0] == "1"
                 buf = io.BytesIO()
-                render(rot, sc).save(buf, "PNG")
+                render(rot, sc, bat=bat, chg=chg).save(buf, "PNG")
                 self._send(200, "image/png", buf.getvalue())
             elif u.path == "/kindle":
                 # Trang tối giản cho Experimental Browser của Kindle 5.6.1.1 (chạm ảnh để xoay chiều)

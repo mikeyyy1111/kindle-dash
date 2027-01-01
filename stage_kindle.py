@@ -64,16 +64,13 @@ show_msg() {
 hide_kindle_ui() {
   lipc-set-prop com.lab126.powerd preventScreenSaver 1 2>/dev/null
   lipc-set-prop com.lab126.pillow interrogatePillow '{"pillowId": "default_status_bar", "function": "nativeBridge.hideMe();"}' 2>/dev/null
-  lipc-set-prop com.lab126.pillow disableEnablePillow disable 2>/dev/null
-  usleep 300000 2>/dev/null || sleep 1
+  sleep 1
   killall -STOP awesome 2>/dev/null
-  killall -STOP cvm 2>/dev/null
 }
 
 restore_kindle_ui() {
-  killall -CONT cvm 2>/dev/null
   killall -CONT awesome 2>/dev/null
-  lipc-set-prop com.lab126.pillow disableEnablePillow enable 2>/dev/null
+  sleep 1
   lipc-set-prop com.lab126.pillow interrogatePillow '{"pillowId": "default_status_bar", "function": "nativeBridge.showMe();"}' 2>/dev/null
 }
 
@@ -97,16 +94,25 @@ http_get() {
   return 1
 }
 
+read_battery() {
+  BAT="$(gasgauge-info -s 2>/dev/null | tr -dc '0-9')"
+  [ -z "$BAT" ] && BAT="$(lipc-get-prop com.lab126.powerd battLevel 2>/dev/null | tr -dc '0-9')"
+  CHG="$(lipc-get-prop com.lab126.powerd isCharging 2>/dev/null | tr -dc '0-9')"
+  [ -z "$CHG" ] && CHG="0"
+}
+
 download_dash() {
   _out="$1"
   _ts="$(date +%s)"
+  read_battery
+  _qs="rot=$ROT&bat=$BAT&chg=$CHG&t=$_ts"
   rm -f "$_out"
   # Thu LAN truoc (3s), neu PC tat hoac tuong lua chan thi tai tu Render Cloud 24/7
-  if http_get "$LAN_BASE/dash.png?rot=$ROT&t=$_ts" "$_out" 3 15; then
+  if http_get "$LAN_BASE/dash.png?$_qs" "$_out" 3 15; then
     return 0
   fi
   if [ -n "$CLOUD_BASE" ]; then
-    if http_get "${CLOUD_BASE%/}/dash.png?rot=$ROT&t=$_ts" "$_out" 25 110; then
+    if http_get "${CLOUD_BASE%/}/dash.png?$_qs" "$_out" 25 110; then
       return 0
     fi
   fi
@@ -201,7 +207,7 @@ restore_kindle_ui
 # Name: 1. Kindle Dashboard - Chay 24/7
 # Author: Antigravity
 # DontUseFBInk
-sh /mnt/us/kindle-dash/dash.sh > /tmp/kindledash.log 2>&1
+sh /mnt/us/kindle-dash/dash.sh > /mnt/us/kindle-dash/last.log 2>&1
 """,
     )
 
@@ -215,7 +221,7 @@ CUR="90"
 [ -s /mnt/us/kindle-dash/rot.txt ] && CUR="$(cat /mnt/us/kindle-dash/rot.txt)"
 if [ "$CUR" = "90" ]; then NEXT="270"; else NEXT="90"; fi
 echo "$NEXT" > /mnt/us/kindle-dash/rot.txt
-sh /mnt/us/kindle-dash/once.sh > /tmp/kindledash_once.log 2>&1
+sh /mnt/us/kindle-dash/once.sh > /mnt/us/kindle-dash/last_once.log 2>&1
 """,
     )
 
@@ -225,7 +231,7 @@ sh /mnt/us/kindle-dash/once.sh > /tmp/kindledash_once.log 2>&1
 # Name: 3. Kindle Dashboard - Xem thu 45 giay
 # Author: Antigravity
 # DontUseFBInk
-sh /mnt/us/kindle-dash/once.sh > /tmp/kindledash_once.log 2>&1
+sh /mnt/us/kindle-dash/once.sh > /mnt/us/kindle-dash/last_once.log 2>&1
 """,
     )
 
